@@ -1,0 +1,9 @@
+# build products and third-party trees are never committed
+third_party/
+plugin/*.so
+plugin/febio_cudss.xml
+validation/stick_creep_runs/
+**/case.log
+**/*.xplt
+**/*.dmp
+__pycache__/

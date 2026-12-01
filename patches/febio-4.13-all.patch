@@ -1,0 +1,573 @@
+diff --git a/FEBioMech/FEBioMechPlot.cpp b/FEBioMech/FEBioMechPlot.cpp
+index 5503f62..9d65d92 100644
+--- a/FEBioMech/FEBioMechPlot.cpp
++++ b/FEBioMech/FEBioMechPlot.cpp
+@@ -915,6 +915,7 @@ public:
+ //! Store the average stresses for each element. 
+ bool FEPlotElementStress::Save(FEDomain& dom, FEDataStream& a)
+ {
++	if (dom.GetMaterial() == nullptr) return false;   // BIOCAGE patch: guard (domain without material, e.g. after restart)
+ 	FEDomainParameter* var = nullptr;
+ 	FESolidMaterial* pme = dom.GetMaterial()->ExtractProperty<FESolidMaterial>();
+ 	if (pme)
+diff --git a/FEBioMech/FEConstPrestrain.h b/FEBioMech/FEConstPrestrain.h
+index 3e8ccef..6d8c62e 100644
+--- a/FEBioMech/FEConstPrestrain.h
++++ b/FEBioMech/FEConstPrestrain.h
+@@ -52,6 +52,10 @@ public:
+ 
+ 	void Initialize(const mat3d& F, FEMaterialPoint& mp) override;
+ 
++	// BIOCAGE patch 5b: det of the current (ramped) prestrain for a constant F0, so the uncoupled wrapper's volumetric term
++	// uses this time step's value instead of the one from the previous stress evaluation; -1 if F0 is not constant
++	double CurrentJp() const { return m_Fp.isConst() ? (mat3dd(1.0) * (1.0 - m_ramp) + const_cast<FEParamMat3d&>(m_Fp).constValue() * m_ramp).det() : -1.0; }
++
+ protected:
+ 	double			m_ramp;
+ 	FEParamMat3d	m_Fp;
+diff --git a/FEBioMech/FEGenericRigidJoint.cpp b/FEBioMech/FEGenericRigidJoint.cpp
+index e3b1d4e..cebece9 100644
+--- a/FEBioMech/FEGenericRigidJoint.cpp
++++ b/FEBioMech/FEGenericRigidJoint.cpp
+@@ -260,6 +260,11 @@ void FEGenericRigidJoint::LoadVector(FEGlobalVector& R, const FETimeInfo& tp)
+ 
+ 	R.Assemble(lm, fe);
+ 
++	// BIOCAGE patch 2026-10-28 (output only): record the force and moment this joint applies to body B, so that
++	// rigid_connector_data (RCFx..RCMz) reports the driving moment of a rotation-controlled load (it was never set: 0)
++	m_F = -vec3d(fe[6], fe[7], fe[8]);
++	m_M = -vec3d(fe[9], fe[10], fe[11]);
++
+ 	RBa.m_Fr -= vec3d(fe[0], fe[1], fe[2]);
+ 	RBa.m_Mr -= vec3d(fe[3], fe[4], fe[5]);
+ 	RBb.m_Fr -= vec3d(fe[6], fe[7], fe[8]);
+diff --git a/FEBioMech/FEPreStrainUncoupledElastic.cpp b/FEBioMech/FEPreStrainUncoupledElastic.cpp
+index bcb35a4..929beb6 100644
+--- a/FEBioMech/FEPreStrainUncoupledElastic.cpp
++++ b/FEBioMech/FEPreStrainUncoupledElastic.cpp
+@@ -25,6 +25,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.*/
+ #include "stdafx.h"
+ #include "FEPreStrainUncoupledElastic.h"
++#include "FEConstPrestrain.h"
+ 
+ BEGIN_FECORE_CLASS(FEPreStrainUncoupledElastic, FEUncoupledMaterial)
+ 	ADD_PROPERTY(m_mat, "elastic");
+@@ -83,6 +84,7 @@ mat3ds FEPreStrainUncoupledElastic::DevStress(FEMaterialPoint& mp)
+ 
+ 	// get the pre-strain deformation gradient
+ 	mat3d Fp = PrestrainGradient(mp);
++	m_Jp = Fp.det();
+ 
+ 	// pre-multiply the pre-strain
+ 	ep.m_F = ep.m_F*Fp;
+@@ -126,3 +128,11 @@ tens4ds FEPreStrainUncoupledElastic::DevTangent(FEMaterialPoint& mp)
+ 	// return spatial tangent
+ 	return c;
+ }
++
++//-----------------------------------------------------------------------------
++double FEPreStrainUncoupledElastic::Jp() const
++{
++	FEConstPrestrainGradient* g = dynamic_cast<FEConstPrestrainGradient*>(m_Fp);
++	double jp = (g ? g->CurrentJp() : -1.0);
++	return (jp > 0 ? jp : m_Jp);
++}
+diff --git a/FEBioMech/FEPreStrainUncoupledElastic.h b/FEBioMech/FEPreStrainUncoupledElastic.h
+index 1f07d73..5a96751 100644
+--- a/FEBioMech/FEPreStrainUncoupledElastic.h
++++ b/FEBioMech/FEPreStrainUncoupledElastic.h
+@@ -55,6 +55,16 @@ public:
+ 	//! spatial tangent
+ 	tens4ds DevTangent(FEMaterialPoint& mp) override;
+ 
++	// BIOCAGE patch 5: volumetric response about the prestrained volume (elastic J = J * Jp); the stock wrapper applied the
++	// prestrain to the deviatoric part only, so a prestrain with det != 1 could change shape but never volume.
++	double U(double J) override { return FEUncoupledMaterial::U(J * Jp()); }
++	double UJ(double J) override { return FEUncoupledMaterial::UJ(J * Jp()); }
++	double UJJ(double J) override { double jp = Jp(); return jp * FEUncoupledMaterial::UJJ(J * jp); }
++
++private:
++	double Jp() const;	// current prestrain det (patch 5b: from the gradient's ramp; else the last DevStress value)
++	double m_Jp = 1.0;	// det of the prestrain gradient at the last DevStress call
++
+ protected:
+ 	//! calculate prestrain deformation gradient
+ 	mat3d PrestrainGradient(FEMaterialPoint& mp);
+diff --git a/FEBioMech/FERigidSolidDomain.cpp b/FEBioMech/FERigidSolidDomain.cpp
+index ed7102a..49310ac 100644
+--- a/FEBioMech/FERigidSolidDomain.cpp
++++ b/FEBioMech/FERigidSolidDomain.cpp
+@@ -68,6 +68,13 @@ void FERigidSolidDomain::Serialize(DumpStream& ar)
+ {
+ 	// we bypass FEDomain::Serialize since we don't need to serialize anything for the rigid solids
+ 	FEMeshPartition::Serialize(ar);
++	// BIOCAGE patch 2026-10-21: restore the material pointer on restart (it was left null, and plotting element data of
++	// the rigid domain then dereferenced it -> segfault after 'febio4 -r')
++	if (ar.IsShallow() == false)
++	{
++		if (ar.IsSaving()) { FEMaterial* mat = GetMaterial(); ar << mat; }
++		else { FEMaterial* pmat = nullptr; ar >> pmat; SetMaterial(pmat); }
++	}
+ }
+ 
+ void FERigidSolidDomain::PreSolveUpdate(const FETimeInfo& timeInfo)
+diff --git a/FEBioMech/FESlidingElasticInterface.cpp b/FEBioMech/FESlidingElasticInterface.cpp
+index ae1d676..001feea 100644
+--- a/FEBioMech/FESlidingElasticInterface.cpp
++++ b/FEBioMech/FESlidingElasticInterface.cpp
+@@ -33,6 +33,8 @@ SOFTWARE.*/
+ #include "FECore/FEAnalysis.h"
+ #include <FECore/FELinearSystem.h>
+ #include <FECore/log.h>
++#include <cstdlib>
++#include <cstring>
+ 
+ //-----------------------------------------------------------------------------
+ // Define sliding interface parameters
+@@ -56,6 +58,8 @@ BEGIN_FECORE_CLASS(FESlidingElasticInterface, FEContactInterface)
+ 	ADD_PARAMETER(m_mu       , "fric_coeff"         );
+ 	ADD_PARAMETER(m_bsmaug   , "smooth_aug"         );
+ 	ADD_PARAMETER(m_bflips   , "flip_primary"       );
++	// BIOCAGE patch 7 (2026-11-07): stick_memory is NOT an input parameter any more (env BIOCAGE_STICK_MEMORY, see ApplyBiocageEnv), so the
++	// parameter count - and with it the layout of FEBio restart dumps - stays identical to production FEBio 4.13 (production checkpoints restart here).
+ 	ADD_PARAMETER(m_bflipm   , "flip_secondary"     );
+     ADD_PARAMETER(m_bshellbs , "shell_bottom_primary"  );
+     ADD_PARAMETER(m_bshellbm , "shell_bottom_secondary");
+@@ -312,6 +316,8 @@ FESlidingElasticInterface::FESlidingElasticInterface(FEModel* pfem) : FEContactI
+     
+     m_bfreeze = false;
+     m_bflipm = m_bflips = false;
++    m_bstickmem = false;
++    m_benvlogged = false;   // BIOCAGE patch 7b   // BIOCAGE patch 6: default off = original FEBio behaviour
+     m_bshellbm = m_bshellbs = false;
+     
+     m_offset = 0;
+@@ -332,6 +338,7 @@ FESlidingElasticInterface::~FESlidingElasticInterface()
+ //-----------------------------------------------------------------------------
+ bool FESlidingElasticInterface::Init()
+ {
++
+     
+     
+     // check friction and tension parameters
+@@ -357,9 +364,39 @@ bool FESlidingElasticInterface::Init()
+     if (m_bshellbs) { m_ss.SetShellBottom(m_bshellbs); m_bshellbs = false; }
+     if (m_bshellbm) { m_ms.SetShellBottom(m_bshellbm); m_bshellbm = false; }
+ 
++    ApplyBiocageEnv();   // BIOCAGE patch 7: pilot options from the environment (fresh run)
++
+     return true;
+ }
+ 
++//-----------------------------------------------------------------------------
++//! BIOCAGE patch 7 (2026-11-07): the pilot options are switched by environment variables instead of input-file parameters, so that
++//! (1) the sliding-elastic parameter list - and with it the layout of FEBio's restart dump - is identical to production FEBio
++//! (FEParamContainer::Serialize refuses a dump whose parameter count differs), and (2) a window restarted from a production
++//! checkpoint (the t 3.5 state of the friction runs) can switch the friction treatment on for the window only. Applied to
++//! FRICTIONAL interfaces only (the frictionless facet contacts are untouched); every change is written to the log (feLog, not filtered by the log level) so a run
++//! carries its own evidence. Without the variables nothing changes (production behaviour).
++//!   BIOCAGE_STICK_MEMORY=1               patch-6 stick memory (stick points kept across increments, slipped points return-mapped)
++//!   BIOCAGE_CAGE_LAUGON=<tol>[,<maxaug>] augmented Lagrangian enforcement, augmentation tolerance tol, minaug 1, maxaug (default 10)
++void FESlidingElasticInterface::ApplyBiocageEnv()
++{
++    if (m_mu <= 0.0) return;
++    const char* s = getenv("BIOCAGE_STICK_MEMORY");
++    if (s)
++    {
++        m_bstickmem = (atoi(s) != 0);
++        feLog("BIOCAGE patch 7: interface '%s': stick_memory = %d (env BIOCAGE_STICK_MEMORY)", GetName().c_str(), (int)m_bstickmem);
++    }
++    const char* a = getenv("BIOCAGE_CAGE_LAUGON");
++    if (a)
++    {
++        double tol = atof(a); int maxaug = 10;
++        const char* c = strchr(a, ','); if (c) maxaug = atoi(c + 1);
++        m_laugon = FECore::AUGLAG_METHOD; m_atol = tol; m_naugmin = 1; m_naugmax = maxaug;
++        feLog("BIOCAGE patch 7: interface '%s': laugon = AUGLAG, tolerance %g, minaug 1, maxaug %d (env BIOCAGE_CAGE_LAUGON)", GetName().c_str(), tol, maxaug);
++    }
++}
++
+ //-----------------------------------------------------------------------------
+ void FESlidingElasticInterface::UpdateAutoPenalty()
+ {
+@@ -450,6 +487,27 @@ void FESlidingElasticInterface::BuildMatrixProfile(FEGlobalMatrix& K)
+                     }
+                     
+                     K.build_add(lm);
++                    if (m_bstickmem && data.m_pmep && (data.m_pmep != pe))
++                    {   // BIOCAGE patch 7: with stick memory the anchor element (m_pmep) can differ from the current one; the stick
++                        // traction and its tangent refer to the anchor, so its nodes must be in the profile as well
++                        FESurfaceElement& mep = *data.m_pmep;
++                        int* mpn = &mep.m_node[0];
++                        int nmepn = mep.Nodes();
++                        assign(lm, -1);
++                        for (l=0; l<nseln; ++l)
++                        {
++                            vector<int>& id = mesh.Node(sn[l]).m_ID;
++                            lm[6*l  ] = id[dof_X]; lm[6*l+1] = id[dof_Y]; lm[6*l+2] = id[dof_Z];
++                            lm[6*l+3] = id[dof_RU]; lm[6*l+4] = id[dof_RV]; lm[6*l+5] = id[dof_RW];
++                        }
++                        for (l=0; l<nmepn; ++l)
++                        {
++                            vector<int>& id = mesh.Node(mpn[l]).m_ID;
++                            lm[6*(l+nseln)  ] = id[dof_X]; lm[6*(l+nseln)+1] = id[dof_Y]; lm[6*(l+nseln)+2] = id[dof_Z];
++                            lm[6*(l+nseln)+3] = id[dof_RU]; lm[6*(l+nseln)+4] = id[dof_RV]; lm[6*(l+nseln)+5] = id[dof_RW];
++                        }
++                        K.build_add(lm);
++                    }
+                 }
+             }
+         }
+@@ -647,12 +705,56 @@ void FESlidingElasticInterface::ProjectSurface(FESlidingElasticSurface& ss, FESl
+ 
+ //-----------------------------------------------------------------------------
+ 
++//-----------------------------------------------------------------------------
++//! BIOCAGE patch 6 (2026-11-06, parameter stick_memory): increment-start anchor update replacing InitSlidingSurface.
++//! Original FEBio copies the fresh projection into (m_rsp, m_pmep) at every increment start, so a point that STICKS loses
++//! its elastic tangential offset each increment and the body creeps by ~ t_s / eps per increment under a constant load
++//! (measured on the cage: drift proportional to the increment count at a fixed angle, 0.05-0.46 mm; block: 0.015 mm per
++//! increment at E 10 MPa). Here (1) a point that ended the last converged increment in stick keeps its stick point;
++//! (2) a point that slipped is re-anchored on the friction cone (return mapping, Wriggers 2006 ch. 5): the trial stick
++//! traction of the next increment equals the slip traction (nu + mu s1)(-pn) instead of restarting from zero;
++//! (3) new or lost contact behaves as before. The friction law itself (Coulomb return map in ContactTraction) is unchanged.
++void FESlidingElasticInterface::InitStickMemory(FESlidingElasticSurface& ss, FESlidingElasticSurface& ms)
++{
++    double psf = GetPenaltyScaleFactor();
++    for (int i=0; i<ss.Elements(); ++i)
++    {
++        FESurfaceElement& el = ss.Element(i);
++        int nint = el.GaussPoints();
++        for (int j=0; j<nint; ++j)
++        {
++            FESlidingElasticSurface::Data& data = static_cast<FESlidingElasticSurface::Data&>(*el.GetMaterialPoint(j));
++            if (data.m_bstick && data.m_pmep) continue;                       // (1) keep the stick point
++            FESurfaceElement* pme = data.m_pme;
++            if (pme && (m_mu > 0) && (data.m_gap > 0))                        // (2) return mapping of a slipped point
++            {
++                double eps = m_epsn*data.m_epsn*psf;
++                double pn = data.m_Lmd + eps*data.m_gap; if (!m_btension) pn = MBRACKET(pn);
++                double s1n = data.m_s1.norm();
++                if ((pn > 0) && (eps > 0) && (s1n > 0))
++                {
++                    vec3d q = ms.Local2Global(*pme, data.m_rs[0], data.m_rs[1]);
++                    vec3d xt = q - data.m_s1*(m_mu*pn/(eps*s1n));
++                    double rs[2] = { data.m_rs[0], data.m_rs[1] }; double g;
++                    if (ms.Intersect(*pme, xt, data.m_nu, rs, g, m_stol, false)) { data.m_rsp = vec2d(rs[0], rs[1]); data.m_pmep = pme; continue; }
++                }
++            }
++            data.m_rsp = data.m_rs;                                            // (3) as before
++            data.m_pmep = data.m_pme;
++        }
++    }
++}
++
+ void FESlidingElasticInterface::Update()
+ {
+     static int naug = 0;
+     static int biter = 0;
+     
+     FEModel& fem = *GetFEModel();
++    if (!m_benvlogged && m_mu > 0) {   // BIOCAGE patch 7b (2026-11-09): evidence line in the run's own log (Init / Serialize run before -o opens the log file, so the lines written there never appear in a restart window's case.log)
++        feLog("BIOCAGE patch 7: interface '%s': stick_memory = %d, laugon = %d, atol = %g (env settings in effect, logged at the first update)\n", GetName().c_str(), (int)m_bstickmem, (int)m_laugon, m_atol);
++        m_benvlogged = true;
++    }
+     
+     // get the iteration number
+     // we need this number to see if we can do segment updates or not
+@@ -684,8 +786,14 @@ void FESlidingElasticInterface::Update()
+ 	int nsolve_iter = GetFEModel()->GetCurrentStep()->GetFESolver()->m_niter;
+     if (nsolve_iter == 0)
+     {
+-        m_ss.InitSlidingSurface();
+-        if (m_btwo_pass) m_ms.InitSlidingSurface();
++        if (m_bstickmem) {                      // BIOCAGE patch 6 (2026-11-06): keep stick points, return-map slipped points
++            InitStickMemory(m_ss, m_ms);
++            if (m_btwo_pass) InitStickMemory(m_ms, m_ss);
++        }
++        else {
++            m_ss.InitSlidingSurface();
++            if (m_btwo_pass) m_ms.InitSlidingSurface();
++        }
+         m_bfreeze = false;
+     }
+     
+@@ -814,8 +922,14 @@ vec3d FESlidingElasticInterface::ContactTraction(FESlidingElasticSurface& ss, co
+             pn = m_btension ? (-tn) : MBRACKET(-tn);
+             
+             // store the previous values as the current
+-            data.m_pme = data.m_pmep;
+-            data.m_rs = data.m_rsp;
++            // BIOCAGE patch 7 (2026-11-07): with stick memory the anchor (m_pmep, m_rsp) may lie on another secondary element than the
++            // current projection; swapping the current projection for the anchor here (inside the stiffness pass, after the matrix
++            // profile was built from m_pme) wrote the contact stiffness outside the sparse profile and FEBio's CRSSparseMatrix::add
++            // never returned (hang seen in pilot_holdH p062/p139, 2026-11-07). The anchor stays in (m_pmep, m_rsp); m_pme is kept.
++            if (!m_bstickmem) {
++                data.m_pme = data.m_pmep;
++                data.m_rs = data.m_rsp;
++            }
+             
+             // recalculate gap
+             data.m_dg = dg + nu*m_offset;
+@@ -895,6 +1009,14 @@ vec3d FESlidingElasticInterface::ContactTraction(FESlidingElasticSurface& ss, co
+                         
+                         // slip direction
+                         s1 = FESlidingElasticInterface::SlipTangent(ss, nel, n, ms, dh, drdot);
++                        if (m_bstickmem) {
++                            // BIOCAGE patch 6: with stick memory the body can sit AT the friction limit in equilibrium (hold);
++                            // the kinematic slip direction (incremental relative motion, noise when nothing moves) then flips
++                            // between iterations and the traction jumps +-mu pn. Use the return-mapping direction instead:
++                            // slip traction = mu pn along the trial tangential traction (elastoplastic Coulomb, Wriggers 2006).
++                            vec3d tt = t - nu*tn; double tsn = tt.norm();
++                            if (tsn > 0) s1 = tt*(-1.0/tsn);
++                        }
+                         
+                         // total traction
+                         t = (nu + s1*(m_mu))*(-pn);
+@@ -1213,8 +1335,9 @@ void FESlidingElasticInterface::StiffnessMatrix(FELinearSystem& LS, const FETime
+ 						// only evaluate stiffness matrix if contact traction is non-zero
+ 						if (pn != 0)
+ 						{
+-							// if stick
+-							if (data.m_bstick)
++							// if stick (BIOCAGE patch 6: a return-mapped slipping point with a stick anchor also uses this branch,
++							// with the elastoplastic Coulomb tangent in place of the identity, see below)
++							if (data.m_bstick || (m_bstickmem && data.m_pmep))
+ 							{
+ 								double dtn = eps;
+ 
+@@ -1227,6 +1350,21 @@ void FESlidingElasticInterface::StiffnessMatrix(FELinearSystem& LS, const FETime
+ 
+ 								// identity tensor
+ 								mat3d I = mat3dd(1);
++								if (!data.m_bstick)
++								{
++									// BIOCAGE patch 6: slip traction t = -pn nu + mu pn s, s = trial tangential traction direction,
++									// t_trial = Lt + eps (xt - xo); d t / d(dg) = eps [ nu nu - mu s nu + (mu pn / |tt|) (I - nu nu - s s) ]
++									vec3d xo = ss.Local2Global(se, j);
++									vec3d xt = ms.Local2Global(*data.m_pmep, data.m_rsp[0], data.m_rsp[1]);
++									vec3d tr = data.m_Lmt + (xt - xo)*eps;
++									vec3d tt = tr - nu*(tr*nu); double tsn = tt.norm();
++									if (tsn > 0)
++									{
++										vec3d sh = tt/tsn;
++										mat3d P = mat3dd(1) - (nu & nu);
++										I = (nu & nu) - (sh & nu)*m_mu + (P - (sh & sh))*(m_mu*pn/tsn);
++									}
++								}
+ 
+ 								// evaluate Mc and Ac and combine them into As
+ 								double* Gsr = se.Gr(j);
+@@ -1836,4 +1974,6 @@ void FESlidingElasticInterface::Serialize(DumpStream &ar)
+ 	// restore pointers
+ 	SerializeElementPointers(m_ss, m_ms, ar);
+ 	SerializeElementPointers(m_ms, m_ss, ar);
++
++	if (ar.IsLoading() && (ar.IsShallow() == false)) ApplyBiocageEnv();   // BIOCAGE patch 7: restart of a production checkpoint with the pilot options
+ }
+diff --git a/FEBioMech/FESlidingElasticInterface.h b/FEBioMech/FESlidingElasticInterface.h
+index 279f289..717eb8d 100644
+--- a/FEBioMech/FESlidingElasticInterface.h
++++ b/FEBioMech/FESlidingElasticInterface.h
+@@ -113,6 +113,8 @@ public:
+     
+     //! calculate the slip direction on the primary surface
+     vec3d SlipTangent(FESlidingElasticSurface& ss, const int nel, const int nint, FESlidingElasticSurface& ms, double& dh, vec3d& r);
++    void InitStickMemory(FESlidingElasticSurface& ss, FESlidingElasticSurface& ms);   // BIOCAGE patch 6
++    void ApplyBiocageEnv();   // BIOCAGE patch 7: pilot options from the environment (frictional interfaces only)
+     
+     //! calculate contact traction
+     vec3d ContactTraction(FESlidingElasticSurface& ss, const int nel, const int n, FESlidingElasticSurface& ms, double& pn);
+@@ -181,6 +183,8 @@ public:
+     
+     bool            m_bfreeze;      //!< freeze stick/slip status
+ 	bool            m_bflips;       //!< flip primary surface normal
++	bool	m_bstickmem;	//!< BIOCAGE patch 6: stick memory (default false; patch 7: switched by env BIOCAGE_STICK_MEMORY, not an input parameter)
++	bool	m_benvlogged;	//!< BIOCAGE patch 7b: the env settings have been written to the log at the first Update() (Init/Serialize run before the log file is open)
+ 	bool            m_bflipm;       //!< flip secondary surface normal
+ 	bool            m_bshellbs;     //!< flag for prescribing pressure on shell bottom for primary surface
+ 	bool            m_bshellbm;     //!< flag for prescribing pressure on shell bottom for secondary surface
+diff --git a/FEBioMech/FESolidSolver2.cpp b/FEBioMech/FESolidSolver2.cpp
+index ec546a6..24dc56f 100644
+--- a/FEBioMech/FESolidSolver2.cpp
++++ b/FEBioMech/FESolidSolver2.cpp
+@@ -1112,7 +1112,11 @@ bool FESolidSolver2::Quasin()
+ 		if ((m_Etol > 0) && (normE1 > m_Etol * normEi)) bconv = false;
+ 
+ 		// check linestep size
+-		if ((m_lineSearch->m_LStol > 0) && (s < m_lineSearch->m_LSmin)) bconv = false;
++		// BIOCAGE patch 2026-10-20: a zero line step is not a failure when the residual has already dropped by >= 1e6
++		// (frictional contact: the solution is converged and the line search simply finds nothing to improve; previously
++		// the converged state was rejected and the step retried until the iteration limit)
++		bool resConverged = (normRi > 0) && (normR1 < 1e-6 * normRi);
++		if ((m_lineSearch->m_LStol > 0) && (s < m_lineSearch->m_LSmin) && !resConverged) bconv = false;
+ 
+ 		// check energy divergence
+ 		if (m_bdivreform)
+diff --git a/FEBioMech/FETiedElasticInterface.cpp b/FEBioMech/FETiedElasticInterface.cpp
+index 791ab1c..fb03a81 100644
+--- a/FEBioMech/FETiedElasticInterface.cpp
++++ b/FEBioMech/FETiedElasticInterface.cpp
+@@ -48,6 +48,8 @@ BEGIN_FECORE_CLASS(FETiedElasticInterface, FEContactInterface)
+ 	ADD_PARAMETER(m_stol     , "search_tol"         );
+ 	ADD_PARAMETER(m_bsymm    , "symmetric_stiffness");
+ 	ADD_PARAMETER(m_srad     , "search_radius"      );
++	ADD_PARAMETER(m_tinit    , "init_time"          );
++	ADD_PARAMETER(m_binit_conv, "init_converged"    );   // BIOCAGE patch 2026-11-03
+ 	ADD_PARAMETER(m_naugmin  , "minaug"             );
+ 	ADD_PARAMETER(m_naugmax  , "maxaug"             );
+ 	ADD_PARAMETER(m_bflips   , "flip_primary"       );
+@@ -263,6 +265,9 @@ FETiedElasticInterface::FETiedElasticInterface(FEModel* pfem) : FEContactInterfa
+     m_stol = 0.01;
+     m_bsymm = true;
+     m_srad = 1.0;
++    m_tinit = -1.0;     // BIOCAGE patch default: tie formed at activation (original behaviour)
++    m_binit = false;
++    m_binit_conv = false;
+     m_gtol = -1;    // we use augmentation tolerance by default
+     m_bautopen = false;
+     m_bupdtpen = false;
+@@ -396,8 +401,14 @@ void FETiedElasticInterface::Activate()
+     
+     // project the surfaces onto each other
+     // this will evaluate the gap functions in the reference configuration
+-    InitialProjection(m_ss, m_ms);
+-    if (m_btwo_pass) InitialProjection(m_ms, m_ss);
++    // BIOCAGE patch 2026-10-21: with init_time >= 0 the tie is formed later (in Update) in the configuration at that time
++    m_binit = false;
++    if (m_tinit < 0)
++    {
++        InitialProjection(m_ss, m_ms);
++        if (m_btwo_pass) InitialProjection(m_ms, m_ss);
++        m_binit = true;
++    }
+ }
+ 
+ //-----------------------------------------------------------------------------
+@@ -539,6 +550,22 @@ void FETiedElasticInterface::ProjectSurface(FETiedElasticSurface& ss, FETiedElas
+ 
+ void FETiedElasticInterface::Update()
+ {
++    // BIOCAGE patch: form the tie at init_time in the current configuration.
++    // 2026-11-03 (init_converged): the original rule fires inside the Newton iterations of the step that ENDS at init_time,
++    // i.e. on a non-converged configuration (p023: tie formed while the cage walls were buckling, kept through the retries).
++    // With init_converged the tie is formed in the PrepStep update (iteration 0) of the first step that starts at or after
++    // init_time, i.e. on the converged configuration of init_time.
++    bool form;
++    if (m_binit_conv)
++        form = (!m_binit) && (GetFEModel()->GetTime().currentTime > m_tinit + 1e-12) && (GetFEModel()->GetCurrentStep()->GetFESolver()->m_niter == 0);
++    else
++        form = (!m_binit) && (GetFEModel()->GetTime().currentTime >= m_tinit - 1e-12);
++    if (form)
++    {
++        InitialProjection(m_ss, m_ms);
++        if (m_btwo_pass) InitialProjection(m_ms, m_ss);
++        m_binit = true;
++    }
+     // project the surfaces onto each other
+     // this will update the gap functions as well
+     ProjectSurface(m_ss, m_ms);
+@@ -1092,6 +1119,9 @@ void FETiedElasticInterface::Serialize(DumpStream &ar)
+ {
+     // store contact data
+     FEContactInterface::Serialize(ar);
++    // BIOCAGE patch 2026-11-03: a retried step restores the pre-tie state from the (shallow) memory dump, so the flag must
++    // follow it; restart files (deep dumps) keep their old layout so windows can still restart from dumps of earlier builds
++    if (ar.IsShallow()) ar & m_binit;
+     
+     // store contact surface data
+     m_ms.Serialize(ar);
+diff --git a/FEBioMech/FETiedElasticInterface.h b/FEBioMech/FETiedElasticInterface.h
+index ad7a4ac..379cfb2 100644
+--- a/FEBioMech/FETiedElasticInterface.h
++++ b/FEBioMech/FETiedElasticInterface.h
+@@ -145,6 +145,9 @@ public:
+     double      m_stol;         //!< search tolerance
+     bool        m_bsymm;        //!< use symmetric stiffness components only
+     double      m_srad;         //!< contact search radius
++    double      m_tinit;        //!< BIOCAGE patch: time at which the tie is formed (<0: at activation, original behaviour)
++    bool        m_binit;        //!< BIOCAGE patch: tie formed (initial projection done)
++    bool        m_binit_conv;   //!< BIOCAGE patch 2026-11-03: form the tie in the first update (iteration 0) of the first step that starts at/after init_time, i.e. on the converged configuration
+     int         m_naugmax;      //!< maximum nr of augmentations
+     int         m_naugmin;      //!< minimum nr of augmentations
+     
+diff --git a/FEBioXML/FEBioBoundarySection.cpp b/FEBioXML/FEBioBoundarySection.cpp
+index d38780e..2e9899b 100644
+--- a/FEBioXML/FEBioBoundarySection.cpp
++++ b/FEBioXML/FEBioBoundarySection.cpp
+@@ -1401,6 +1401,7 @@ void FEBioBoundarySection25::ParseRigidBody(XMLTag& tag)
+ 			{
+ 				pFC = fecore_new<FEModelLoad>("rigid_moment", &fem);
+ 
++				pFC->SetParameter("load_type", ntype);   // BIOCAGE patch 8 (2026-11-09): the 2.5 reader dropped the type attribute for moments, so type="ramp" (MOMENT_TARGET: current reaction ramped to the value) silently became a zero moment
+ 				pFC->SetParameter("rb", nmat);
+ 				pFC->SetParameter("dof", bc - 3);
+ 				pFC->SetParameter("value", val);
+diff --git a/FEBioXML/FEBioConstraintsSection.cpp b/FEBioXML/FEBioConstraintsSection.cpp
+index c2175cb..ff96356 100644
+--- a/FEBioXML/FEBioConstraintsSection.cpp
++++ b/FEBioXML/FEBioConstraintsSection.cpp
+@@ -627,6 +627,7 @@ void FEBioConstraintsSection2::ParseRigidConstraint20(XMLTag& tag)
+ 			{
+ 				pFC = fecore_new<FEModelLoad>("rigid_moment", &fem);
+ 
++				pFC->SetParameter("load_type", ntype);   // BIOCAGE patch 8 (2026-11-09): the 2.5 reader dropped the type attribute for moments, so type="ramp" (MOMENT_TARGET: current reaction ramped to the value) silently became a zero moment
+ 				pFC->SetParameter("rb", nmat);
+ 				pFC->SetParameter("dof", bc - 3);
+ 				pFC->SetParameter("value", val);
+diff --git a/FECore/CompactUnSymmMatrix.cpp b/FECore/CompactUnSymmMatrix.cpp
+index 81abedd..ff6d0e5 100644
+--- a/FECore/CompactUnSymmMatrix.cpp
++++ b/FECore/CompactUnSymmMatrix.cpp
+@@ -28,6 +28,7 @@ SOFTWARE.*/
+ 
+ #include "stdafx.h"
+ #include "CompactUnSymmMatrix.h"
++#include <cstdio>
+ using namespace std;
+ 
+ //-----------------------------------------------------------------------------
+@@ -265,7 +266,8 @@ void CRSSparseMatrix::add(int i, int j, double v)
+ 	int n0 = 0;
+ 	int n = n1 / 2;
+ 	j += m_offset;
+-	do
++	int nguard = 0;   // BIOCAGE patch 7 diagnostic (2026-11-07): a column that is absent from the row's profile makes this bisection
++	do                // oscillate for ever (n0 = k, n1 = k + 1); report it on stderr instead of hanging (production FEBio hangs here)
+ 	{
+ 		int m = pi[n];
+ 		if (m == j)
+@@ -284,7 +286,10 @@ void CRSSparseMatrix::add(int i, int j, double v)
+ 			n1 = n;
+ 			n = (n0 + n1) >> 1;
+ 		}
++		if (++nguard > 200) break;
+ 	} while (n0 != n1);
++	static int nwarn = 0;
++	if (nwarn++ < 40) fprintf(stderr, "BIOCAGE: CRSSparseMatrix::add: entry (%d,%d) is not in the matrix profile (row has %d entries, nrow %d, ncol %d); value %g dropped\n", i, j - m_offset, n1 + 1, m_nrow, m_ncol, v);
+ 	assert(false);
+ }
+ 
+diff --git a/FECore/PointCurve.cpp b/FECore/PointCurve.cpp
+index 5c769f3..64ffd42 100644
+--- a/FECore/PointCurve.cpp
++++ b/FECore/PointCurve.cpp
+@@ -28,6 +28,7 @@ SOFTWARE.*/
+ #include "BSpline.h"
+ #include "AkimaSpline.h"
+ #include <assert.h>
++#include "FEException.h"
+ #include <algorithm>
+ 
+ #ifndef min
+@@ -36,6 +37,9 @@ SOFTWARE.*/
+ 
+ size_t binarySearch(const std::vector<vec2d>& points, double x)
+ {
++	// BIOCAGE patch 2026-10-20: a NaN argument (e.g. a spring length during a diverging line search) skips the range checks
++	// in the callers and makes 'high' wrap around (size_t) -> out-of-bounds read / segfault. Throw so the step is retried.
++	if (x != x) throw NANInSolutionDetected();
+ 	size_t N = points.size();
+ 	size_t low = 0;
+ 	size_t high = N - 1;

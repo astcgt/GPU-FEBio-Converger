@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- FEBio configuration file: load the cuDSS plugin and make it the default linear solver.
+     Use with:  febio4 -cnf febio_cudss.xml -i model.feb
+     Replace the path below by the absolute path of your built libfebio_cudss.so. -->
+<febio_config version="3.0">
+	<import>/absolute/path/to/GPU-FEBio-Converger/plugin/libfebio_cudss.so</import>
+	<default_linear_solver type="cudss"></default_linear_solver>
+</febio_config>

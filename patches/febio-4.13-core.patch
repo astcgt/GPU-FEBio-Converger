@@ -1,0 +1,240 @@
+diff --git a/FEBioMech/FEBioMechPlot.cpp b/FEBioMech/FEBioMechPlot.cpp
+index 5503f62..9d65d92 100644
+--- a/FEBioMech/FEBioMechPlot.cpp
++++ b/FEBioMech/FEBioMechPlot.cpp
+@@ -915,6 +915,7 @@ public:
+ //! Store the average stresses for each element. 
+ bool FEPlotElementStress::Save(FEDomain& dom, FEDataStream& a)
+ {
++	if (dom.GetMaterial() == nullptr) return false;   // BIOCAGE patch: guard (domain without material, e.g. after restart)
+ 	FEDomainParameter* var = nullptr;
+ 	FESolidMaterial* pme = dom.GetMaterial()->ExtractProperty<FESolidMaterial>();
+ 	if (pme)
+diff --git a/FEBioMech/FEConstPrestrain.h b/FEBioMech/FEConstPrestrain.h
+index 3e8ccef..6d8c62e 100644
+--- a/FEBioMech/FEConstPrestrain.h
++++ b/FEBioMech/FEConstPrestrain.h
+@@ -52,6 +52,10 @@ public:
+ 
+ 	void Initialize(const mat3d& F, FEMaterialPoint& mp) override;
+ 
++	// BIOCAGE patch 5b: det of the current (ramped) prestrain for a constant F0, so the uncoupled wrapper's volumetric term
++	// uses this time step's value instead of the one from the previous stress evaluation; -1 if F0 is not constant
++	double CurrentJp() const { return m_Fp.isConst() ? (mat3dd(1.0) * (1.0 - m_ramp) + const_cast<FEParamMat3d&>(m_Fp).constValue() * m_ramp).det() : -1.0; }
++
+ protected:
+ 	double			m_ramp;
+ 	FEParamMat3d	m_Fp;
+diff --git a/FEBioMech/FEGenericRigidJoint.cpp b/FEBioMech/FEGenericRigidJoint.cpp
+index e3b1d4e..cebece9 100644
+--- a/FEBioMech/FEGenericRigidJoint.cpp
++++ b/FEBioMech/FEGenericRigidJoint.cpp
+@@ -260,6 +260,11 @@ void FEGenericRigidJoint::LoadVector(FEGlobalVector& R, const FETimeInfo& tp)
+ 
+ 	R.Assemble(lm, fe);
+ 
++	// BIOCAGE patch 2026-10-28 (output only): record the force and moment this joint applies to body B, so that
++	// rigid_connector_data (RCFx..RCMz) reports the driving moment of a rotation-controlled load (it was never set: 0)
++	m_F = -vec3d(fe[6], fe[7], fe[8]);
++	m_M = -vec3d(fe[9], fe[10], fe[11]);
++
+ 	RBa.m_Fr -= vec3d(fe[0], fe[1], fe[2]);
+ 	RBa.m_Mr -= vec3d(fe[3], fe[4], fe[5]);
+ 	RBb.m_Fr -= vec3d(fe[6], fe[7], fe[8]);
+diff --git a/FEBioMech/FEPreStrainUncoupledElastic.cpp b/FEBioMech/FEPreStrainUncoupledElastic.cpp
+index bcb35a4..929beb6 100644
+--- a/FEBioMech/FEPreStrainUncoupledElastic.cpp
++++ b/FEBioMech/FEPreStrainUncoupledElastic.cpp
+@@ -25,6 +25,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.*/
+ #include "stdafx.h"
+ #include "FEPreStrainUncoupledElastic.h"
++#include "FEConstPrestrain.h"
+ 
+ BEGIN_FECORE_CLASS(FEPreStrainUncoupledElastic, FEUncoupledMaterial)
+ 	ADD_PROPERTY(m_mat, "elastic");
+@@ -83,6 +84,7 @@ mat3ds FEPreStrainUncoupledElastic::DevStress(FEMaterialPoint& mp)
+ 
+ 	// get the pre-strain deformation gradient
+ 	mat3d Fp = PrestrainGradient(mp);
++	m_Jp = Fp.det();
+ 
+ 	// pre-multiply the pre-strain
+ 	ep.m_F = ep.m_F*Fp;
+@@ -126,3 +128,11 @@ tens4ds FEPreStrainUncoupledElastic::DevTangent(FEMaterialPoint& mp)
+ 	// return spatial tangent
+ 	return c;
+ }
++
++//-----------------------------------------------------------------------------
++double FEPreStrainUncoupledElastic::Jp() const
++{
++	FEConstPrestrainGradient* g = dynamic_cast<FEConstPrestrainGradient*>(m_Fp);
++	double jp = (g ? g->CurrentJp() : -1.0);
++	return (jp > 0 ? jp : m_Jp);
++}
+diff --git a/FEBioMech/FEPreStrainUncoupledElastic.h b/FEBioMech/FEPreStrainUncoupledElastic.h
+index 1f07d73..5a96751 100644
+--- a/FEBioMech/FEPreStrainUncoupledElastic.h
++++ b/FEBioMech/FEPreStrainUncoupledElastic.h
+@@ -55,6 +55,16 @@ public:
+ 	//! spatial tangent
+ 	tens4ds DevTangent(FEMaterialPoint& mp) override;
+ 
++	// BIOCAGE patch 5: volumetric response about the prestrained volume (elastic J = J * Jp); the stock wrapper applied the
++	// prestrain to the deviatoric part only, so a prestrain with det != 1 could change shape but never volume.
++	double U(double J) override { return FEUncoupledMaterial::U(J * Jp()); }
++	double UJ(double J) override { return FEUncoupledMaterial::UJ(J * Jp()); }
++	double UJJ(double J) override { double jp = Jp(); return jp * FEUncoupledMaterial::UJJ(J * jp); }
++
++private:
++	double Jp() const;	// current prestrain det (patch 5b: from the gradient's ramp; else the last DevStress value)
++	double m_Jp = 1.0;	// det of the prestrain gradient at the last DevStress call
++
+ protected:
+ 	//! calculate prestrain deformation gradient
+ 	mat3d PrestrainGradient(FEMaterialPoint& mp);
+diff --git a/FEBioMech/FERigidSolidDomain.cpp b/FEBioMech/FERigidSolidDomain.cpp
+index ed7102a..49310ac 100644
+--- a/FEBioMech/FERigidSolidDomain.cpp
++++ b/FEBioMech/FERigidSolidDomain.cpp
+@@ -68,6 +68,13 @@ void FERigidSolidDomain::Serialize(DumpStream& ar)
+ {
+ 	// we bypass FEDomain::Serialize since we don't need to serialize anything for the rigid solids
+ 	FEMeshPartition::Serialize(ar);
++	// BIOCAGE patch 2026-10-21: restore the material pointer on restart (it was left null, and plotting element data of
++	// the rigid domain then dereferenced it -> segfault after 'febio4 -r')
++	if (ar.IsShallow() == false)
++	{
++		if (ar.IsSaving()) { FEMaterial* mat = GetMaterial(); ar << mat; }
++		else { FEMaterial* pmat = nullptr; ar >> pmat; SetMaterial(pmat); }
++	}
+ }
+ 
+ void FERigidSolidDomain::PreSolveUpdate(const FETimeInfo& timeInfo)
+diff --git a/FEBioMech/FESolidSolver2.cpp b/FEBioMech/FESolidSolver2.cpp
+index ec546a6..24dc56f 100644
+--- a/FEBioMech/FESolidSolver2.cpp
++++ b/FEBioMech/FESolidSolver2.cpp
+@@ -1112,7 +1112,11 @@ bool FESolidSolver2::Quasin()
+ 		if ((m_Etol > 0) && (normE1 > m_Etol * normEi)) bconv = false;
+ 
+ 		// check linestep size
+-		if ((m_lineSearch->m_LStol > 0) && (s < m_lineSearch->m_LSmin)) bconv = false;
++		// BIOCAGE patch 2026-10-20: a zero line step is not a failure when the residual has already dropped by >= 1e6
++		// (frictional contact: the solution is converged and the line search simply finds nothing to improve; previously
++		// the converged state was rejected and the step retried until the iteration limit)
++		bool resConverged = (normRi > 0) && (normR1 < 1e-6 * normRi);
++		if ((m_lineSearch->m_LStol > 0) && (s < m_lineSearch->m_LSmin) && !resConverged) bconv = false;
+ 
+ 		// check energy divergence
+ 		if (m_bdivreform)
+diff --git a/FEBioMech/FETiedElasticInterface.cpp b/FEBioMech/FETiedElasticInterface.cpp
+index 791ab1c..fb03a81 100644
+--- a/FEBioMech/FETiedElasticInterface.cpp
++++ b/FEBioMech/FETiedElasticInterface.cpp
+@@ -48,6 +48,8 @@ BEGIN_FECORE_CLASS(FETiedElasticInterface, FEContactInterface)
+ 	ADD_PARAMETER(m_stol     , "search_tol"         );
+ 	ADD_PARAMETER(m_bsymm    , "symmetric_stiffness");
+ 	ADD_PARAMETER(m_srad     , "search_radius"      );
++	ADD_PARAMETER(m_tinit    , "init_time"          );
++	ADD_PARAMETER(m_binit_conv, "init_converged"    );   // BIOCAGE patch 2026-11-03
+ 	ADD_PARAMETER(m_naugmin  , "minaug"             );
+ 	ADD_PARAMETER(m_naugmax  , "maxaug"             );
+ 	ADD_PARAMETER(m_bflips   , "flip_primary"       );
+@@ -263,6 +265,9 @@ FETiedElasticInterface::FETiedElasticInterface(FEModel* pfem) : FEContactInterfa
+     m_stol = 0.01;
+     m_bsymm = true;
+     m_srad = 1.0;
++    m_tinit = -1.0;     // BIOCAGE patch default: tie formed at activation (original behaviour)
++    m_binit = false;
++    m_binit_conv = false;
+     m_gtol = -1;    // we use augmentation tolerance by default
+     m_bautopen = false;
+     m_bupdtpen = false;
+@@ -396,8 +401,14 @@ void FETiedElasticInterface::Activate()
+     
+     // project the surfaces onto each other
+     // this will evaluate the gap functions in the reference configuration
+-    InitialProjection(m_ss, m_ms);
+-    if (m_btwo_pass) InitialProjection(m_ms, m_ss);
++    // BIOCAGE patch 2026-10-21: with init_time >= 0 the tie is formed later (in Update) in the configuration at that time
++    m_binit = false;
++    if (m_tinit < 0)
++    {
++        InitialProjection(m_ss, m_ms);
++        if (m_btwo_pass) InitialProjection(m_ms, m_ss);
++        m_binit = true;
++    }
+ }
+ 
+ //-----------------------------------------------------------------------------
+@@ -539,6 +550,22 @@ void FETiedElasticInterface::ProjectSurface(FETiedElasticSurface& ss, FETiedElas
+ 
+ void FETiedElasticInterface::Update()
+ {
++    // BIOCAGE patch: form the tie at init_time in the current configuration.
++    // 2026-11-03 (init_converged): the original rule fires inside the Newton iterations of the step that ENDS at init_time,
++    // i.e. on a non-converged configuration (p023: tie formed while the cage walls were buckling, kept through the retries).
++    // With init_converged the tie is formed in the PrepStep update (iteration 0) of the first step that starts at or after
++    // init_time, i.e. on the converged configuration of init_time.
++    bool form;
++    if (m_binit_conv)
++        form = (!m_binit) && (GetFEModel()->GetTime().currentTime > m_tinit + 1e-12) && (GetFEModel()->GetCurrentStep()->GetFESolver()->m_niter == 0);
++    else
++        form = (!m_binit) && (GetFEModel()->GetTime().currentTime >= m_tinit - 1e-12);
++    if (form)
++    {
++        InitialProjection(m_ss, m_ms);
++        if (m_btwo_pass) InitialProjection(m_ms, m_ss);
++        m_binit = true;
++    }
+     // project the surfaces onto each other
+     // this will update the gap functions as well
+     ProjectSurface(m_ss, m_ms);
+@@ -1092,6 +1119,9 @@ void FETiedElasticInterface::Serialize(DumpStream &ar)
+ {
+     // store contact data
+     FEContactInterface::Serialize(ar);
++    // BIOCAGE patch 2026-11-03: a retried step restores the pre-tie state from the (shallow) memory dump, so the flag must
++    // follow it; restart files (deep dumps) keep their old layout so windows can still restart from dumps of earlier builds
++    if (ar.IsShallow()) ar & m_binit;
+     
+     // store contact surface data
+     m_ms.Serialize(ar);
+diff --git a/FEBioMech/FETiedElasticInterface.h b/FEBioMech/FETiedElasticInterface.h
+index ad7a4ac..379cfb2 100644
+--- a/FEBioMech/FETiedElasticInterface.h
++++ b/FEBioMech/FETiedElasticInterface.h
+@@ -145,6 +145,9 @@ public:
+     double      m_stol;         //!< search tolerance
+     bool        m_bsymm;        //!< use symmetric stiffness components only
+     double      m_srad;         //!< contact search radius
++    double      m_tinit;        //!< BIOCAGE patch: time at which the tie is formed (<0: at activation, original behaviour)
++    bool        m_binit;        //!< BIOCAGE patch: tie formed (initial projection done)
++    bool        m_binit_conv;   //!< BIOCAGE patch 2026-11-03: form the tie in the first update (iteration 0) of the first step that starts at/after init_time, i.e. on the converged configuration
+     int         m_naugmax;      //!< maximum nr of augmentations
+     int         m_naugmin;      //!< minimum nr of augmentations
+     
+diff --git a/FECore/PointCurve.cpp b/FECore/PointCurve.cpp
+index 5c769f3..64ffd42 100644
+--- a/FECore/PointCurve.cpp
++++ b/FECore/PointCurve.cpp
+@@ -28,6 +28,7 @@ SOFTWARE.*/
+ #include "BSpline.h"
+ #include "AkimaSpline.h"
+ #include <assert.h>
++#include "FEException.h"
+ #include <algorithm>
+ 
+ #ifndef min
+@@ -36,6 +37,9 @@ SOFTWARE.*/
+ 
+ size_t binarySearch(const std::vector<vec2d>& points, double x)
+ {
++	// BIOCAGE patch 2026-10-20: a NaN argument (e.g. a spring length during a diverging line search) skips the range checks
++	// in the callers and makes 'high' wrap around (size_t) -> out-of-bounds read / segfault. Throw so the step is retried.
++	if (x != x) throw NANInSolutionDetected();
+ 	size_t N = points.size();
+ 	size_t low = 0;
+ 	size_t high = N - 1;

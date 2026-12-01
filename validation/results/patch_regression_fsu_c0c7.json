@@ -1,0 +1,487 @@
+{
+ "threshold_rel": 0.0001,
+ "baseline": "verify_patch (2026-10-21 build)",
+ "rerun": "verify_patch_20261105 (2026-11-03 03:00 build)",
+ "cases": {
+  "fsu_gpu/ar_neg_z": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 7.889547243079841e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 9.999778782798785e-13,
+     "scale": 2.70767398594,
+     "rel": 3.693125108386063e-13,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 9.999986949615902e-14,
+     "scale": 0.0126749820256,
+     "rel": 7.889547243079841e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu_gpu/ar_pos_z": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 2.057710049280672e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 9.999778782798785e-13,
+     "scale": 2.72325559107,
+     "rel": 3.6719942173586984e-13,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.999962695453661e-14,
+     "scale": 0.00971936107399,
+     "rel": 2.057710049280672e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu_gpu/flex_neg_y": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 4.399377621942051e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.000000082740371e-11,
+     "scale": 4.14391099079,
+     "rel": 2.413179445608048e-12,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 4.999993474807951e-14,
+     "scale": 0.0113652291403,
+     "rel": 4.399377621942051e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu_gpu/flex_pos_y": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 2.5465547290881033e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 9.999778782798785e-13,
+     "scale": 2.89190446663,
+     "rel": 3.457852393876534e-13,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 2.0000494316274597e-14,
+     "scale": 0.00785394246109,
+     "rel": 2.5465547290881033e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu_gpu/lb_neg_x": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 4.561057198344466e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.000000082740371e-11,
+     "scale": 2.19247433052,
+     "rel": 4.561057198344466e-12,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 2.0000494316274597e-14,
+     "scale": 0.00805426560363,
+     "rel": 2.4832176266027927e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu_gpu/lb_pos_x": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 1.6621791155923923e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.000088900582341e-12,
+     "scale": 2.08986566495,
+     "rel": 4.785421940535436e-13,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.2000003855178187e-14,
+     "scale": 0.00721944087891,
+     "rel": 1.6621791155923923e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu/ar_neg_z": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 1.5779162917163073e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.0000056338554941e-12,
+     "scale": 2.70767398594,
+     "rel": 3.6932276154668996e-13,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 2.0000060635405603e-14,
+     "scale": 0.0126749820256,
+     "rel": 1.5779162917163073e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu/ar_pos_z": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 2.0577992898934434e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.000088900582341e-12,
+     "scale": 2.72325559107,
+     "rel": 3.672401899629972e-13,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 2.0000494316274597e-14,
+     "scale": 0.00971936107399,
+     "rel": 2.0577992898934434e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu/flex_neg_y": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 3.5195936781168424e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.000000082740371e-11,
+     "scale": 4.14391099079,
+     "rel": 2.413179445608048e-12,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 4.0000988632549195e-14,
+     "scale": 0.0113652291403,
+     "rel": 3.5195936781168424e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu/flex_pos_y": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 2.5465547290881033e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 9.999778782798785e-13,
+     "scale": 2.89190446663,
+     "rel": 3.457852393876534e-13,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 2.0000494316274597e-14,
+     "scale": 0.00785394246109,
+     "rel": 2.5465547290881033e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu/lb_neg_x": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 2.4831099368666114e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.0000333894311098e-12,
+     "scale": 2.19247433052,
+     "rel": 4.561209112053443e-13,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.999962695453661e-14,
+     "scale": 0.00805426560363,
+     "rel": 2.4831099368666114e-12,
+     "n": 140
+    }
+   }
+  },
+  "fsu/lb_pos_x": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 4.784996947467894e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 1.000000082740371e-11,
+     "scale": 2.08986566495,
+     "rel": 4.784996947467894e-12,
+     "n": 140
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 2.0000060635405603e-14,
+     "scale": 0.00721944087891,
+     "rel": 2.770306034894109e-12,
+     "n": 140
+    }
+   }
+  },
+  "c0c7/flex_neg_y": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 0.020787563293252244,
+   "detail": {
+    "C0_rigid.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.022496895700001573,
+     "scale": 103.649612781,
+     "rel": 0.00021704756145625928,
+     "n": 1
+    },
+    "C1.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.115619576365,
+     "scale": 46.1059690341,
+     "rel": 0.0025076921445786704,
+     "n": 150
+    },
+    "C2.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.1117586009021,
+     "scale": 39.0799986759,
+     "rel": 0.0028597391169058487,
+     "n": 150
+    },
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.09367509951429999,
+     "scale": 21.1693695385,
+     "rel": 0.004425030199597411,
+     "n": 150
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.0758688366281,
+     "scale": 12.9301242562,
+     "rel": 0.005867603058162482,
+     "n": 150
+    },
+    "C5.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.07224623175000033,
+     "scale": 7.87447712609,
+     "rel": 0.009174733838597553,
+     "n": 150
+    },
+    "C6.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.11579878566240001,
+     "scale": 5.57058006409,
+     "rel": 0.020787563293252244,
+     "n": 150
+    }
+   }
+  },
+  "c0c7/flex_pos_y": {
+   "state": "NORMAL",
+   "t_end": 2.0,
+   "worst_rel": 0.00011396156661685596,
+   "detail": {
+    "C0_rigid.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.0009784869000029062,
+     "scale": 142.235271698,
+     "rel": 6.879354806453855e-06,
+     "n": 1
+    },
+    "C1.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.0037409483000026,
+     "scale": 32.8264028923,
+     "rel": 0.00011396156661685596,
+     "n": 150
+    },
+    "C2.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.00030204112599999805,
+     "scale": 29.2881637983,
+     "rel": 1.0312736847556475e-05,
+     "n": 150
+    },
+    "C3.txt": {
+     "t": 2.0,
+     "max_abs_diff": 0.00015827831049999852,
+     "scale": 15.1762704033,
+     "rel": 1.0429328569790226e-05,
+     "n": 150
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "max_abs_diff": 9.48366344000022e-05,
+     "scale": 9.35307047257,
+     "rel": 1.0139625770823831e-05,
+     "n": 150
+    },
+    "C5.txt": {
+     "t": 2.0,
+     "max_abs_diff": 6.253413000001373e-05,
+     "scale": 4.98620965364,
+     "rel": 1.2541416094359969e-05,
+     "n": 150
+    },
+    "C6.txt": {
+     "t": 2.0,
+     "max_abs_diff": 3.2481529999905945e-05,
+     "scale": 3.09527449919,
+     "rel": 1.0493909347428157e-05,
+     "n": 150
+    }
+   }
+  }
+ },
+ "gpu_vs_cpu_same_binary": {
+  "ar_neg_z": {
+   "worst_rel": 7.889547243079841e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "rel": 3.6932276154668996e-13,
+     "max_abs_diff": 1.0000056338554941e-12
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "rel": 7.889547243079841e-12,
+     "max_abs_diff": 9.999986949615902e-14
+    }
+   }
+  },
+  "ar_pos_z": {
+   "worst_rel": 2.057710049280672e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "rel": 3.672401899629972e-13,
+     "max_abs_diff": 1.000088900582341e-12
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "rel": 2.057710049280672e-12,
+     "max_abs_diff": 1.999962695453661e-14
+    }
+   }
+  },
+  "flex_neg_y": {
+   "worst_rel": 2.413179445608048e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "rel": 2.413179445608048e-12,
+     "max_abs_diff": 1.000000082740371e-11
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "rel": 1.7597586804904204e-12,
+     "max_abs_diff": 2.0000060635405603e-14
+    }
+   }
+  },
+  "flex_pos_y": {
+   "worst_rel": 2.546444292614088e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "rel": 3.457852393876534e-13,
+     "max_abs_diff": 9.999778782798785e-13
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "rel": 2.546444292614088e-12,
+     "max_abs_diff": 1.999962695453661e-14
+    }
+   }
+  },
+  "lb_neg_x": {
+   "worst_rel": 4.561057198344466e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "rel": 4.561057198344466e-12,
+     "max_abs_diff": 1.000000082740371e-11
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "rel": 1.5519727362908373e-12,
+     "max_abs_diff": 1.2500000627678823e-14
+    }
+   }
+  },
+  "lb_pos_x": {
+   "worst_rel": 4.78499694749079e-12,
+   "detail": {
+    "C3.txt": {
+     "t": 2.0,
+     "rel": 4.78499694749079e-12,
+     "max_abs_diff": 1.000000082740371e-11
+    },
+    "C4.txt": {
+     "t": 2.0,
+     "rel": 2.770306034894109e-12,
+     "max_abs_diff": 2.0000060635405603e-14
+    }
+   }
+  }
+ },
+ "gpu_vs_cpu_worst_rel": 7.889547243079841e-12,
+ "c0c7_step_counts": {
+  "flex_neg_y/baseline": {
+   "attempted": 56,
+   "converged": 32,
+   "retries": 24
+  },
+  "flex_neg_y/rerun": {
+   "attempted": 46,
+   "converged": 30,
+   "retries": 16
+  },
+  "flex_pos_y/baseline": {
+   "attempted": 39,
+   "converged": 29,
+   "retries": 10
+  },
+  "flex_pos_y/rerun": {
+   "attempted": 37,
+   "converged": 28,
+   "retries": 9
+  }
+ },
+ "note": "Patched FEBio 4.13 build of 2026-11-03 (core patch set) against the build of 2026-10-21 (an earlier, smaller patch set); intact C3-C4 functional spinal unit, six load directions, deformable bone, 1.5 N m pure moment; nodal displacement history of the C3 and C4 tracking nodes at t 2.0; rel = max abs difference / max abs value. fsu = Pardiso CPU path, fsu_gpu = cuDSS GPU path, gpu_vs_cpu_same_binary = cuDSS vs Pardiso of the same patched binary. c0c7 = Herron C0-C7 cervical spine model (frictional facet contact)."
+}
