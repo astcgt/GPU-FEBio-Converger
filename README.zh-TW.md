@@ -1,19 +1,51 @@
 # GPU-FEBio-Converger
 
+[English](README.md) | **繁體中文**
+
 **FEBio 4.13 加上 cuDSS GPU 稀疏直接求解器、收斂修正，以及摩擦接觸「人工蠕變」的修正。** 內含原始碼補丁、可直接載入的線性求解器外掛、建置腳本與驗證證據。
 
 [FEBio](https://febio.org) 是生物力學領域的開源（MIT）有限元素求解器，也是該領域的標準工具。這個倉庫是為一項頸椎 C3-C4 椎間融合器（cage）研究寫的非官方改進，其他 FEBio 使用者也用得上：
 
 | 原版 FEBio 4.13 的問題 | 這個倉庫提供什麼 | 證據 |
 |---|---|---|
-| 大型非線性分析的時間幾乎都花在 Pardiso CPU 線性求解器上。 | **`plugin/`：以 [NVIDIA cuDSS](https://developer.nvidia.com/cudss) 為後端的線性求解器外掛**（`<linear_solver type="cudss"/>`）。矩陣格式與 Pardiso 相同，組裝（assembly）完全不改。 | 21.8 萬方程式的接觸模型整體快 2.2 倍（線性求解部分 2.7 倍）；20.2 萬方程式的線彈性單次求解快 3.7 倍；無摩擦接觸模型的結果與 CPU 一致到 1e-11，綁定接觸（tied contact）指標一致到 0.33 %。 |
+| 大型非線性分析的時間幾乎都花在 Pardiso CPU 線性求解器上。 | **`plugin/`：以 [NVIDIA cuDSS](https://developer.nvidia.com/cudss) 為後端的線性求解器外掛**（`<linear_solver type="cudss"/>`）。矩陣格式與 Pardiso 相同，組裝（assembly）完全不改。 | 21.8 萬方程式的接觸模型整體快 2.2 倍（線性求解部分 2.7 倍）；20.2 萬方程式的線彈性單次求解快 3.8 倍；無摩擦接觸模型的結果與 CPU 一致到 1e-11，綁定接觸（tied contact）指標一致到 0.33 %。 |
 | 分析在殘差已收斂時**卡在線搜尋（line search）迴圈**，或因彈簧長度變成 NaN 而**當掉**。 | **補丁 1-2**：殘差已下降 1e6 倍時接受零線搜尋步；載荷曲線查表遇到 NaN 時丟出 FEBio 自己的重試例外，而不是記憶體越界。 | 已收斂的結果不變（5e-8 mm 內）；原本停在 99.9 % 載荷的 C0-C7 頸椎伸展分析現在跑完。 |
 | **Coulomb 黏著（stick）狀態下的物體每個增量步都會滑一點**：結果取決於時間步數。 | **補丁 6-7「stick memory（黏著記憶）」**，用於 `sliding-elastic` 接觸：黏著錨點跨增量步保留，滑動過的點以回映（return mapping）放回摩擦錐上。開關：`BIOCAGE_STICK_MEMORY=1`。 | 方塊測試：原版接觸法則的漂移隨步數 10 → 80 從 0.076 mm 增到 0.604 mm；開黏著記憶後 24 次執行全部小於 2e-6 mm。融合器保持段漂移 0.04-0.30 mm → 0.0001-0.002 mm。 |
 | 重啟（`febio4 -r`）時繪出剛體區域資料會當掉；uncoupled prestrain 無法改變體積；2.5 格式的剛體力矩掉了 `type` 屬性。 | **補丁 4、5、8** | 單一六面體預應變測試 z 0.800（原本 0.862）；中斷再續跑與不中斷的結果一致到 4e-7。 |
 
 每個補丁的細節：[`patches/PATCHES.md`](patches/PATCHES.md)。驗證流程、表格與限制：[`validation/VALIDATION.md`](validation/VALIDATION.md)。
 
+![overview](docs/figures/overview.png)
+
+## 我們克服了什麼（圖解）
+
+**黏著物體的人工蠕變。** FEBio 的 sliding-elastic 接觸在每個增量步開始時把黏著錨點移到目前位置，撐住物體的彈性偏移因此被歸零，再靠一小段滑動重建。補丁把錨點保留下來。
+
+![stick memory](docs/figures/stick_memory.png)
+
+方塊測試直接看得到：同一段載荷歷程，步數越多、原版法則漂移越多；開黏著記憶後保持段是平的（`validation/stick_creep_test.py`，結果在 `validation/results/`）。
+
+![block time history](validation/figures/block_time_history.png)
+
 ![stick creep](validation/figures/stick_creep.png)
+
+在融合器模型上，同一個修正把 0.5 秒保持段的漂移從 0.035-0.30 mm 降到 0.0001-0.002 mm（兩個設計、兩個方向，數值取自研究紀錄）。
+
+![cage hold drift](validation/figures/cage_hold_drift.png)
+
+**線搜尋卡住。** 準牛頓迴圈因為線搜尋回傳零步長而把已收斂的狀態判成失敗。
+
+![line search flow](docs/figures/line_search_flow.png)
+
+**GPU 線性求解器。** 只有「分解＋求解」搬到 GPU；FEBio 的組裝、接觸搜尋與牛頓迴圈完全不動。
+
+![plugin architecture](docs/figures/plugin_architecture.png)
+
+![speed](validation/figures/speed.png)
+
+**GPU 求解器給的答案一樣嗎？** 無摩擦時一致到捨入誤差，綁定接觸一致到 0.33 %。有真實摩擦時結果有路徑相依性：同一個模型跑兩次 GPU 的差異和 GPU 對 CPU 一樣大，所以這幾列照實標為「不等價」而不是藏起來。
+
+![gpu vs cpu](validation/figures/gpu_vs_cpu_agreement.png)
 
 ## 內容
 
@@ -22,7 +54,8 @@ plugin/      CuDSSSolver.cpp（141 行）、build.sh、febio_cudss.xml.example  
 patches/     febio-4.13-core.patch、febio-4.13-friction-stick-memory.patch、febio-4.13-all.patch、PATCHES.md
 scripts/     build_febio.sh（下載 4.13、套補丁、用 MKL 設定 cmake）、run_with_cudss.sh
 validation/  VALIDATION.md、stick_creep_test.py（獨立的方塊測試）、compare_runs.py（CPU 對 GPU 比對）、
-             plot_stick_creep.py、results/（JSON、CSV、Markdown 表）、figures/
+             plot_stick_creep.py、plot_evidence.py、results/（JSON、CSV、Markdown 表）、figures/
+docs/        make_schematics.py 與上面用到的示意圖
 ```
 
 因授權或大小而不收錄：FEBio 本身（建置腳本會自動下載）、Intel oneMKL、CUDA 執行環境與 cuDSS（向 NVIDIA 取得，或 `pip install nvidia-cudss-cu12`），以及研究用的脊椎／融合器模型。
@@ -76,6 +109,8 @@ BIOCAGE_STICK_MEMORY=1 third_party/FEBio/cbuild/bin/febio4 -i model.feb
 export LD_LIBRARY_PATH=$MKLROOT/lib
 python validation/stick_creep_test.py --stock /path/stock/febio4 --patched /path/patched/febio4 --n 10,20,40,80 --auto --off
 python validation/plot_stick_creep.py stick_creep_runs/stick_creep.json
+python validation/plot_evidence.py          # 證據圖，只讀 validation/results/
+python docs/make_schematics.py              # 示意圖
 python validation/compare_runs.py run_cpu/ run_gpu/ --threshold 1e-4     # 自己的模型跑兩次再比
 ```
 
@@ -89,4 +124,3 @@ python validation/compare_runs.py run_cpu/ run_gpu/ --threshold 1e-4     # 自�
 
 MIT（見 [`LICENSE`](LICENSE)）。補丁修改的是 FEBio 原始碼，其著作權屬 University of Utah、Columbia University 等並採 MIT 授權；本專案與 FEBio 官方無關。cuDSS 與 CUDA 執行環境是 NVIDIA 軟體，依其授權條款，不在此重新散布。
 
-[English](README.md)

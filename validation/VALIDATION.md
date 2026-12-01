@@ -63,12 +63,16 @@ into a different retry sequence), not a GPU solver error. For such problems, com
 
 | Model | CPU: Pardiso, 16 cores of an AMD EPYC 7742 | GPU: cuDSS on one NVIDIA A100-SXM4-40GB + the same 16 cores | Ratio |
 |---|---|---|---|
-| 3-D linear elasticity, 201,720 equations, one factorisation + solve | 7.9 s | 2.1 s | 3.7x |
+| 3-D linear elasticity, 201,720 equations, one factorisation + solve | 7.9 s | 2.1 s | 3.8x |
 | Cage insertion model, about 218,000 equations, full nonlinear run, same deck | 41.6 min (34.4 min in the linear solver) | 18.7 min (12.9 min in the linear solver) | 2.2x end to end, 2.7x in the solver |
 
 Thread scaling of the CPU path on the small segment (188 identical iterations): 16 cores 54 s, 8 cores 59 s, 4 cores 76 s.
-The 3.7x and the 2.7x are different models and different measurements (one factorisation + solve against a whole nonlinear
+The 3.8x and the 2.7x are different models and different measurements (one factorisation + solve against a whole nonlinear
 run); the rest of the 218k-equation run is assembly and contact search on the CPU.
+
+![gpu vs cpu](figures/gpu_vs_cpu_agreement.png)
+
+![speed](figures/speed.png)
 
 ## 3. Frictional contact: stick memory
 
@@ -98,6 +102,11 @@ this is the stock contact law; a pristine 4.13 binary was not kept), 'patched' =
 
 ![stick creep](figures/stick_creep.png)
 
+![block time history](figures/block_time_history.png)
+
+The time histories (`plot_evidence.py`, from the `history` field of the JSON) show the drift building up linearly through the
+hold with the stock law and the flat hold with stick memory.
+
 **Reading.** The 'patched_off' arm reproduces the 'stock' arm digit for digit in every case (default off). The stock drift is exactly proportional to the increment count (0.0755 mm per 10 increments at E 10 MPa): it is
 the re-anchoring per increment, not physics. With stick memory the drift is below 2e-6 mm in all 24 runs, which is the
 solver's convergence noise (`dtol 1e-6`).
@@ -122,7 +131,9 @@ moment. Drift of the cage relative to the lower vertebra during the hold (linear
 | design B, flexion | -0.298 mm | +0.0006 mm |
 
 The stock drift was earlier shown to be proportional to the increment count at a fixed angle (0.05-0.46 mm across the
-designs). With stick memory the hold shows no monotone drift (up / down steps about equal; peak-to-peak 0.0016-0.0035 mm).
+designs). Data file: `results/cage_hold_drift.json`.
+
+![cage hold drift](figures/cage_hold_drift.png) With stick memory the hold shows no monotone drift (up / down steps about equal; peak-to-peak 0.0016-0.0035 mm).
 
 ### 3c. Convergence cost
 

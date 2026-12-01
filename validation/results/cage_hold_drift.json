@@ -1,0 +1,9 @@
+{
+ "note": "From the study's decision log (2026-11-18): two cage designs, two load directions, the same insertion checkpoint, a 0.5 s hold under a constant 100 N follower load and 1.5 N m moment. Drift = linear-fit slope of the cage position relative to the lower vertebra x 0.5 s. Stock contact law = production windows; stick memory = BIOCAGE_STICK_MEMORY=1 windows restarted from the same checkpoint. Raw run files are not in this repository. Values in mm per 0.5 s hold.",
+ "windows": [
+  {"design": "A", "direction": "extension", "stock_contact_law_mm": 0.035, "stick_memory_mm": 0.0007},
+  {"design": "B", "direction": "extension", "stock_contact_law_mm": 0.119, "stick_memory_mm": 0.0022},
+  {"design": "A", "direction": "flexion",   "stock_contact_law_mm": -0.165, "stick_memory_mm": 0.0001},
+  {"design": "B", "direction": "flexion",   "stock_contact_law_mm": -0.298, "stick_memory_mm": 0.0006}
+ ]
+}

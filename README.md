@@ -1,5 +1,7 @@
 # GPU-FEBio-Converger
 
+**English** | [繁體中文](README.zh-TW.md)
+
 **FEBio 4.13 with a cuDSS GPU sparse direct solver, convergence fixes, and a fix for the artificial creep of frictional
 contact.** Source patches, a drop-in linear-solver plugin, build scripts, and the validation evidence.
 
@@ -8,7 +10,7 @@ unofficial set of improvements, written for a cervical spine / interbody cage st
 
 | Problem in stock FEBio 4.13 | What this repository adds | Evidence |
 |---|---|---|
-| The Pardiso CPU solver dominates the wall time of large nonlinear runs. | **`plugin/`: a linear-solver plugin backed by [NVIDIA cuDSS](https://developer.nvidia.com/cudss)** (`<linear_solver type="cudss"/>`). Same matrix formats as Pardiso, no change to assembly. | 2.2x end-to-end (2.7x in the solver) on a 218k-equation contact model; 3.7x on a 202k-equation linear elasticity solve; results equal to the CPU solver to 1e-11 on a model without frictional contact and to 0.33 % on tied-contact metrics. |
+| The Pardiso CPU solver dominates the wall time of large nonlinear runs. | **`plugin/`: a linear-solver plugin backed by [NVIDIA cuDSS](https://developer.nvidia.com/cudss)** (`<linear_solver type="cudss"/>`). Same matrix formats as Pardiso, no change to assembly. | 2.2x end-to-end (2.7x in the solver) on a 218k-equation contact model; 3.8x on a 202k-equation linear elasticity solve; results equal to the CPU solver to 1e-11 on a model without frictional contact and to 0.33 % on tied-contact metrics. |
 | Runs **stall** in a line-search loop with a converged residual, or **crash** on a NaN spring length. | **Patches 1-2**: a zero line step is accepted once the residual has dropped by 1e6; NaN in a load curve lookup throws FEBio's own retry exception instead of segfaulting. | Converged results unchanged to 5e-8 mm; a C0-C7 spine extension that stopped at 99.9 % load now finishes. |
 | A body held in **Coulomb stick creeps** by a fixed amount per increment: the result depends on the number of time steps. | **Patch 6-7 "stick memory"** for `sliding-elastic` contact: stick anchors survive the increment, slipped points are return-mapped onto the friction cone (switch: `BIOCAGE_STICK_MEMORY=1`). | Block test: drift 0.076 -> 0.604 mm as increments go 10 -> 80 with the stock contact law; < 2e-6 mm in all 24 runs with stick memory. Cage hold drift 0.04-0.30 mm -> 0.0001-0.002 mm. |
 | Restart (`febio4 -r`) segfaults when plotting rigid-domain data; the uncoupled prestrain wrapper cannot change volume; a 2.5-format rigid moment loses its `type` attribute. | **Patches 4, 5, 8** | One-hex prestrain test z 0.800 (was 0.862); kill-and-resume equal to the uninterrupted run to 4e-7. |
@@ -16,7 +18,43 @@ unofficial set of improvements, written for a cervical spine / interbody cage st
 Details of every patch: [`patches/PATCHES.md`](patches/PATCHES.md). Validation process, tables and limits:
 [`validation/VALIDATION.md`](validation/VALIDATION.md).
 
+![overview](docs/figures/overview.png)
+
+## What was overcome, in pictures
+
+**Artificial creep of a sticking body.** FEBio's sliding-elastic contact moves the stick anchor to the current position at the
+start of every increment, so the elastic offset that holds the body is reset and rebuilt by a small slip each time. The patch
+keeps the anchor.
+
+![stick memory](docs/figures/stick_memory.png)
+
+The block test shows it directly: same load history, more increments, more drift with the stock law; a flat hold with
+stick memory (`validation/stick_creep_test.py`, results in `validation/results/`).
+
+![block time history](validation/figures/block_time_history.png)
+
 ![stick creep](validation/figures/stick_creep.png)
+
+On the cage models the same fix takes the drift during a 0.5 s hold from 0.035-0.30 mm down to 0.0001-0.002 mm
+(two designs, two directions, values from the study log).
+
+![cage hold drift](validation/figures/cage_hold_drift.png)
+
+**Stall in the line search.** The quasi-Newton loop rejected a converged state because the line search returned a zero step.
+
+![line search flow](docs/figures/line_search_flow.png)
+
+**GPU linear solver.** Only factorise-and-solve moves to the GPU; FEBio's assembly, contact search and Newton loop are untouched.
+
+![plugin architecture](docs/figures/plugin_architecture.png)
+
+![speed](validation/figures/speed.png)
+
+**Does the GPU solver give the same answer?** Equal to round-off without friction, within 0.33 % with tied contact. With
+real friction the read-out is path dependent: two GPU runs of the same deck differ as much as GPU and CPU do, so those
+rows are marked not equivalent rather than hidden.
+
+![gpu vs cpu](validation/figures/gpu_vs_cpu_agreement.png)
 
 ## Contents
 
@@ -25,7 +63,8 @@ plugin/      CuDSSSolver.cpp (141 lines), build.sh, febio_cudss.xml.example   - 
 patches/     febio-4.13-core.patch, febio-4.13-friction-stick-memory.patch, febio-4.13-all.patch, PATCHES.md
 scripts/     build_febio.sh (clone 4.13, apply, cmake with MKL), run_with_cudss.sh
 validation/  VALIDATION.md, stick_creep_test.py (self-contained block test), compare_runs.py (CPU vs GPU check),
-             plot_stick_creep.py, results/ (JSON, CSV, Markdown tables), figures/
+             plot_stick_creep.py, plot_evidence.py, results/ (JSON, CSV, Markdown tables), figures/
+docs/        make_schematics.py and the schematic figures used above
 ```
 
 Not included, by licence or size: FEBio itself (cloned by the build script), Intel oneMKL, the CUDA runtime and cuDSS
@@ -104,6 +143,8 @@ environment variable so restart dumps of stock 4.13 stay loadable.
 export LD_LIBRARY_PATH=$MKLROOT/lib
 python validation/stick_creep_test.py --stock /path/stock/febio4 --patched /path/patched/febio4 --n 10,20,40,80 --auto --off
 python validation/plot_stick_creep.py stick_creep_runs/stick_creep.json
+python validation/plot_evidence.py          # the evidence figures, from validation/results/ only
+python docs/make_schematics.py              # the schematics
 python validation/compare_runs.py run_cpu/ run_gpu/ --threshold 1e-4     # your own model, two runs
 ```
 
@@ -129,4 +170,3 @@ MIT (see [`LICENSE`](LICENSE)). The patches modify FEBio source code, which is M
 University and others; this project is not affiliated with the FEBio project. cuDSS and the CUDA runtime are NVIDIA software
 under their own licence and are not redistributed here.
 
-[繁體中文說明](README.zh-TW.md)

@@ -139,7 +139,7 @@ def main():
                 r = dict(ratio=a.ratio, E=E, n=n, arm=tag, stick_memory=bool(mem), auto_stepper=auto, normal=ok,
                          t_last=ts[-1] if ts else None, states=len(ts), t_hold_start=hold[0] if hold else None,
                          x_hold_start=x_start, x_end=x_end, hold_creep=(x_end - x_start) if (x_start is not None and x_end is not None) else None,
-                         wall_s=round(wall, 2))
+                         wall_s=round(wall, 2), history=[[t, R[t][0]] for t in ts])   # plate x over time, for the figures
                 rows.append(r)
                 print(f"E {E:5g} n {n:3d} {tag:13s} normal {ok!s:5} t_last {r['t_last']} x(hold start) {x_start} x(1.0) {x_end} creep {r['hold_creep']}", flush=True)
     rep = dict(description='stick creep during a constant-load hold; Coulomb answer is zero and independent of the increment count',

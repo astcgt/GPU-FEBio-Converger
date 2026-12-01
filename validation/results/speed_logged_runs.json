@@ -1,0 +1,11 @@
+{
+ "note": "Single logged runs from the study (2026-10), one shared node: AMD EPYC 7742, NVIDIA A100-SXM4-40GB, FEBio 4.13 + core patches, cuDSS 0.5.0. Not a controlled benchmark. Times in seconds.",
+ "runs": [
+  {"model": "3-D linear elasticity, 201,720 equations", "measure": "one factorisation + solve",
+   "cpu_pardiso_16_cores_s": 7.9, "gpu_cudss_a100_s": 2.1},
+  {"model": "Cage insertion model, about 218,000 equations, frictional contact", "measure": "whole nonlinear run, same input deck",
+   "cpu_pardiso_16_cores_s": 2496, "cpu_solver_part_s": 2064,
+   "gpu_cudss_a100_s": 1122, "gpu_solver_part_s": 774}
+ ],
+ "cpu_thread_scaling_small_segment": {"note": "intact segment, axial rotation, 188 identical iterations", "cores_16_s": 54.4, "cores_8_s": 59.1, "cores_4_s": 75.9}
+}
