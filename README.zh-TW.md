@@ -4,7 +4,7 @@
 
 **FEBio 4.13 加上 cuDSS GPU 稀疏直接求解器、收斂修正，以及摩擦接觸「人工蠕變」的修正。** 內含原始碼補丁、可直接載入的線性求解器外掛、建置腳本與驗證證據。
 
-[FEBio](https://febio.org) 是生物力學領域的開源（MIT）有限元素求解器，也是該領域的標準工具。這個倉庫是為一項頸椎 C3-C4 椎間融合器（cage）研究寫的非官方改進，其他 FEBio 使用者也用得上：
+[FEBio](https://febio.org) 是生物力學領域的開源（MIT）有限元素求解器。這個倉庫是為一項頸椎 C3-C4 椎間融合器（cage）研究寫的非官方改進，其他 FEBio 使用者也用得上：
 
 | 原版 FEBio 4.13 的問題 | 這個倉庫提供什麼 | 證據 |
 |---|---|---|
@@ -101,7 +101,7 @@ BIOCAGE_STICK_MEMORY=1 third_party/FEBio/cbuild/bin/febio4 -i model.feb
 - **接近摩擦極限的黏著記憶**（0.9 × mu × Fn）：固定步長時 4 個方塊案例有 3 個不收斂；用 FEBio 自動步進器 4 個有 3 個收斂。原版 FEBio 在那裡「收斂」只是因為它讓物體偷偷滑掉。
 - **記憶體。** 155 萬方程式的模型超過 40 GB 顯存；混合模式又超過帳號 64 GB 主記憶體上限，所以混合模式沒有成功的大型案例。約 22 萬方程式含摩擦接觸在 40 GB A100 上很從容。
 - **顯存被占滿**（其他行程）時 `cudssCreate` 回傳 status 4，執行立即停止。
-- **平台。** 只在 Linux x86-64 建置與使用過（Ubuntu 22.04、gcc 11.4、CUDA 12.1 執行環境、cuDSS 0.5.0）。cuDSS 0.8 的 pip wheel 版本能編譯連結，但從未實際執行過。`scripts/build_febio.sh` 已從全新的 clone 完整跑過一次（從 GitHub 下載、套補丁、設定、用 4 個工作完整建置）；這份建置重現了黏滯蠕變表的全部 32 次運算（數值完全相同），外掛也能對它編譯與連結（`validation/results/clean_checkout_build.json`）。這是在開發用的伺服器上做的，還沒有在第二台機器上試過。FEBio 4.13 commit `32ae206`；FEBio `develop` 分支已往前走，移植前先確認問題還在。
+- **平台。** 只在 Linux x86-64 建置與使用過（Ubuntu 22.04、gcc 11.4、CUDA 12.1 執行環境、cuDSS 0.5.0）。cuDSS 0.8 的 pip wheel 版本能編譯連結，但從未實際執行過。`scripts/build_febio.sh` 已從全新的 clone 完整跑過一次（從 GitHub 下載、套補丁、設定、用 4 個工作完整建置）；這份建置重現了黏著蠕變（stick-creep）表的全部 32 次運算（數值完全相同），外掛也能對它編譯與連結（`validation/results/clean_checkout_build.json`）。這是在開發用的伺服器上做的，還沒有在第二台機器上試過。FEBio 4.13 commit `32ae206`；FEBio `develop` 分支已往前走，移植前先確認問題還在。
 
 ## 重現
 
@@ -115,6 +115,13 @@ python validation/compare_runs.py run_cpu/ run_gpu/ --threshold 1e-4     # 自�
 ```
 
 方塊測試在一顆 CPU 核心上幾分鐘，只需要 Python 3（畫圖需要 matplotlib）。隨附結果裡的 `--stock` 二進位是「核心補丁」建置（核心補丁不碰 sliding-elastic 接觸程式碼）；`--off` 用摩擦補丁建置但不設開關，結果與它相同，這就是「預設關閉」的檢查。
+
+## 關鍵字
+
+FEBio, FEBio 4, FEBio GPU, FEBio cuDSS, FEBio plugin, FEBio linear solver, FEBio Pardiso alternative, FEBio convergence,
+FEBio line search, FEBio sliding-elastic contact, FEBio friction creep, Coulomb stick-slip finite element, return mapping
+friction, GPU sparse direct solver, cuDSS, CUDA finite element, biomechanics finite element, spine finite element,
+interbody cage simulation, nonlinear FEM contact convergence.
 
 ## 引用
 

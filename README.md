@@ -104,7 +104,8 @@ The plugin uses CUDA device 0 of the process: select the GPU with `CUDA_VISIBLE_
 `Factor` (values known) and `BackSolve`. The plugin hands FEBio its own `CompactSymmMatrix` (symmetric: upper triangle in
 CSR, 1-based, exactly what Pardiso gets) or `CRSSparseMatrix` (unsymmetric, needed for frictional contact), uploads
 pattern and values, runs cuDSS analysis once per pattern, refactors on every Newton reform and solves on the device.
-Nothing in FEBio's assembly or Newton loop changes, so the plugin is a pure linear-algebra swap.
+Nothing in FEBio's assembly or Newton loop changes, so the plugin is a pure linear-algebra swap. As an analogy:
+the factory line stays the same; only its slowest machine is replaced by a faster one.
 
 **Line-search stall (patch 2).** FEBio's quasi-Newton loop treats a line-search step below `lsmin` as a failed
 iteration. With frictional contact the solver often reaches a state where the residual has fallen by six or more
@@ -114,7 +115,8 @@ until the iteration limit. The patch accepts the zero step when `|R| < 1e-6 |R0|
 **Stick memory (patch 6-7).** In `sliding-elastic` contact the tangential traction of a sticking point is `eps * (x - x_anchor)`.
 Stock FEBio moves the anchor to the current projection at the start of every increment, so the elastic offset, and
 with it the traction that holds the body, is reset each increment and rebuilt by a small slip. The result is a drift
-proportional to the increment count. The patch keeps the anchor of a sticking point across increments and, for a point
+proportional to the increment count. As an analogy: a person stands on a slope, and every second the soles of
+the shoes are set flat again, so each time the person slides down a little. The patch keeps the anchor of a sticking point across increments and, for a point
 that slipped, puts the anchor on the friction cone (classical return mapping) so the next trial traction starts from the
 slip traction instead of zero. Slip direction and stiffness follow the elastoplastic Coulomb formulation. The switch is an
 environment variable so restart dumps of stock 4.13 stay loadable.
