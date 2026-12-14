@@ -133,9 +133,11 @@ environment variable so restart dumps of stock 4.13 stay loadable.
   frictional contact fits comfortably on a 40 GB A100.
 - **A full GPU** (memory taken by other processes) makes `cudssCreate` fail with status 4; the run then stops at once.
 - **Platform.** Built and used on Linux x86-64 only (Ubuntu 22.04, gcc 11.4, CUDA 12.1 runtime, cuDSS 0.5.0). The cuDSS 0.8
-  pip-wheel build compiles and links but has never been run. `scripts/build_febio.sh` was tested through clone, patch and
-  cmake configure, not through a full build on a clean machine. FEBio 4.13 commit `32ae206`; the FEBio `develop` branch has
-  moved on, check before porting a patch.
+  pip-wheel build compiles and links but has never been run. `scripts/build_febio.sh` was run end to end from a fresh clone
+  (fetch from GitHub, patch, configure, full build with 4 jobs); that build reproduced all 32 runs of the stick-creep table
+  exactly, and the plugin compiled and linked against it (`validation/results/clean_checkout_build.json`). This was done on
+  the development server, not on a second machine. FEBio 4.13 commit `32ae206`; the FEBio `develop` branch has moved on,
+  check before porting a patch.
 
 ## Reproduce
 

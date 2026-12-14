@@ -1,0 +1,22 @@
+{
+ "description": "end-to-end run of scripts/build_febio.sh from a fresh clone of this repository, then the stick-creep validation and the plugin build against that binary",
+ "date": "2026-12-14",
+ "repository_commit": "9a76888",
+ "febio_commit": "32ae206ff4881dfb54f62296cd1558e58ed9fcc6",
+ "build": {
+  "command": "MKLROOT=<oneMKL> JOBS=4 bash scripts/build_febio.sh all",
+  "result": "exit 0, bin/febio4 built"
+ },
+ "stick_creep_reproduction": {
+  "command": "python validation/stick_creep_test.py --stock <new febio4> --patched <new febio4> --n 10,20,40,80 --auto --off",
+  "compared_with": "validation/results/stick_creep_ratio0.5.json",
+  "runs_compared": 32,
+  "max_abs_difference_hold_creep_mm": 0.0,
+  "note": "the 'stock' arm here is the new 'all' build with the stick-memory variable unset; it reproduces the published stock rows exactly, which is the default-off check"
+ },
+ "plugin_build": {
+  "command": "FEBIO_SRC=<new tree> CUDA_INC=... CUDA_LIB=... bash plugin/build.sh",
+  "result": "exit 0, libfebio_cudss.so links with no missing libraries; not run on a GPU in this check"
+ },
+ "platform": "Linux x86-64, Ubuntu 22.04, gcc 11.4, the same server as the original work (not a second machine)"
+}

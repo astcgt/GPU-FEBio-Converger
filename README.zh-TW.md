@@ -101,7 +101,7 @@ BIOCAGE_STICK_MEMORY=1 third_party/FEBio/cbuild/bin/febio4 -i model.feb
 - **接近摩擦極限的黏著記憶**（0.9 × mu × Fn）：固定步長時 4 個方塊案例有 3 個不收斂；用 FEBio 自動步進器 4 個有 3 個收斂。原版 FEBio 在那裡「收斂」只是因為它讓物體偷偷滑掉。
 - **記憶體。** 155 萬方程式的模型超過 40 GB 顯存；混合模式又超過帳號 64 GB 主記憶體上限，所以混合模式沒有成功的大型案例。約 22 萬方程式含摩擦接觸在 40 GB A100 上很從容。
 - **顯存被占滿**（其他行程）時 `cudssCreate` 回傳 status 4，執行立即停止。
-- **平台。** 只在 Linux x86-64 建置與使用過（Ubuntu 22.04、gcc 11.4、CUDA 12.1 執行環境、cuDSS 0.5.0）。cuDSS 0.8 的 pip wheel 版本能編譯連結，但從未實際執行過。`scripts/build_febio.sh` 測試到下載、套補丁、cmake 設定為止，沒有在乾淨機器上完整建置過。FEBio 4.13 commit `32ae206`；FEBio `develop` 分支已往前走，移植前先確認問題還在。
+- **平台。** 只在 Linux x86-64 建置與使用過（Ubuntu 22.04、gcc 11.4、CUDA 12.1 執行環境、cuDSS 0.5.0）。cuDSS 0.8 的 pip wheel 版本能編譯連結，但從未實際執行過。`scripts/build_febio.sh` 已從全新的 clone 完整跑過一次（從 GitHub 下載、套補丁、設定、用 4 個工作完整建置）；這份建置重現了黏滯蠕變表的全部 32 次運算（數值完全相同），外掛也能對它編譯與連結（`validation/results/clean_checkout_build.json`）。這是在開發用的伺服器上做的，還沒有在第二台機器上試過。FEBio 4.13 commit `32ae206`；FEBio `develop` 分支已往前走，移植前先確認問題還在。
 
 ## 重現
 
